@@ -18,6 +18,13 @@ describe('read aloud text', () => {
     range.selectNodeContents(doc.querySelectorAll('p')[2]!); range.collapse(true);
     expect(chunkAtPosition(chunks, range)).toBe(1);
   });
+  it('preserves PDF word and line breaks, excludes annotations and keeps selectable ranges', () => {
+    const doc = makeDoc('<div id="canvas"></div><div class="textLayer"><span>Classical</span><span> </span><span>fields</span><br><span>Next line.</span></div><div class="annotationLayer">Link tooltip</div>');
+    const [chunk] = collectSpeechChunks(doc);
+    expect(chunk!.text).toBe('Classical fields\nNext line.');
+    expect(chunk!.range.startContainer).toBe(doc.querySelector('span')!.firstChild);
+    expect(chunk!.range.endContainer).toBe(doc.querySelector('span:last-child')!.firstChild);
+  });
   it('bounds Mandarin passages for on-device phoneme and memory limits', () => {
     const text = '这是一段没有标点符号的中文电子书正文'.repeat(30);
     const chunks = collectSpeechChunks(makeDoc('<p>' + text + '</p>'));
@@ -149,4 +156,17 @@ it('prepares the next readable chapter while the last passage is still playing',
   expect(skip).not.toHaveBeenCalled();
   expect(navigate).not.toHaveBeenCalled();
   player.stop();
+});
+
+it('exposes the active PDF page to Read Aloud after page navigation', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} });
+  try {
+    const { FixedLayout } = await import('foliate-js/fixed-layout.js');
+    const renderer = new FixedLayout();
+    renderer.open({ rendition: { spread: 'none' }, sections: [{}, {}, {}] });
+    await renderer.goTo({ index: 1 });
+    expect(renderer.primaryIndex).toBe(1);
+    await renderer.goTo({ index: 2 });
+    expect(renderer.primaryIndex).toBe(2);
+  } finally { vi.unstubAllGlobals(); }
 });

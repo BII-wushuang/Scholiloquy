@@ -37,11 +37,11 @@ export class ReadAloudPlayer {
   }
   private load(position?: Range | null) {
     const contents = this.view.renderer.getContents();
-    const primary = contents.find(item => item.index === this.view.renderer.primaryIndex) ?? contents[0];
+    const primary = contents.find(item => item.index === this.view.renderer.primaryIndex) ?? (this.view.isFixedLayout ? undefined : contents[0]);
     this.doc = primary?.doc ?? null;
     this.section = primary?.index ?? this.view.renderer.primaryIndex;
     this.chunks = this.doc ? collectSpeechChunks(this.doc) : [];
-    this.cursor = chunkAtPosition(this.chunks, position);
+    this.cursor = chunkAtPosition(this.chunks, position?.startContainer.ownerDocument === this.doc ? position : null);
   }
   private scheduleSleep(minutes: number) {
     clearTimeout(this.sleepTimer);
@@ -61,6 +61,20 @@ export class ReadAloudPlayer {
     owner = this;
     this.generation++;
     this.scheduleSleep(sleepMinutes);
+    const { renderer } = this.view;
+    if (renderer.whenPageReady) {
+      const generation = this.generation, index = renderer.primaryIndex;
+      this.emit('loading');
+      void renderer.whenPageReady(index).then(() => {
+        if (generation !== this.generation) return;
+        if (index !== renderer.primaryIndex) { this.stop(); return; }
+        this.startPage(position);
+      }).catch(error => {
+        if (generation === this.generation) { this.stop(); this.emit('idle', String(error)); }
+      });
+    } else this.startPage(position);
+  }
+  private startPage(position?: Range | null) {
     this.load(position);
     if (!this.chunks.length) { this.stop(); this.emit('idle', 'No readable text on this page. Scanned pages need selectable text.'); return; }
     if (this.native) { this.emit('loading'); void this.startNative(this.generation); return; }
@@ -122,19 +136,36 @@ export class ReadAloudPlayer {
           if (/[\p{L}\p{N}]/u.test(text)) playlist.push({ text, section, chunk: index });
         });
       };
-      append(this.chunks, this.section, this.cursor);
-      for (let section = this.section + 1; section < this.view.book.sections.length; section++) {
+      let sent = 0;
+      this.nativePlaylist = playlist;
+      const send = async (morePages: boolean) => {
+        const passages = playlist.slice(sent).map(entry => entry.text);
+        if (!passages.length && morePages) return;
+        if (sent) await this.native!.append(passages, morePages);
+        else {
+          if (!passages.length) throw new Error('No readable text on this page.');
+          await this.native!.start(passages, settings.voice, settings.rate,
+            snapshot => { if (generation === this.generation) this.nativeProgress(snapshot); },
+            this.sleepDeadline, morePages);
+        }
+        sent = playlist.length;
+      };
+      const firstSection = this.section;
+      append(this.chunks, firstSection, this.cursor);
+      // A PDF section is one page. Send it before extracting the rest of a long book.
+      const incremental = this.view.isFixedLayout;
+      if (incremental && firstSection + 1 < this.view.book.sections.length) await send(true);
+      for (let section = firstSection + 1; section < this.view.book.sections.length; section++) {
+        if (generation !== this.generation) return;
         const item = this.view.book.sections[section]!;
         if (item.linear === 'no' || !item.createDocument) continue;
         const doc = await item.createDocument();
         if (generation !== this.generation) return;
         append(collectSpeechChunks(doc), section);
+        if (incremental && section + 1 < this.view.book.sections.length) await send(true);
       }
       if (generation !== this.generation) return;
-      if (!playlist.length) throw new Error('No readable text on this page.');
-      this.nativePlaylist = playlist;
-      await this.native!.start(playlist.map(item => item.text), settings.voice, settings.rate,
-        snapshot => { if (generation === this.generation) this.nativeProgress(snapshot); }, this.sleepDeadline);
+      await send(false);
     } catch (error) {
       if (generation !== this.generation) return;
       this.stop(); this.emit('idle', error instanceof Error ? error.message : String(error));
@@ -151,9 +182,12 @@ export class ReadAloudPlayer {
       }
       const primary = this.view.renderer.getContents().find(item => item.index === entry.section);
       if (primary?.doc && this.view.renderer.primaryIndex === entry.section) {
-        if (!this.nativeNavigationTarget && this.doc && primary.doc !== this.doc) { this.stop(); return; }
+        if (this.nativeNavigationTarget === null && this.doc && primary.doc !== this.doc) { this.stop(); return; }
         this.nativeNavigationTarget = null;
-        if (this.doc !== primary.doc) { this.doc = primary.doc; this.chunks = collectSpeechChunks(primary.doc); }
+        if (this.doc !== primary.doc || !this.chunks.length) {
+          this.doc = primary.doc;
+          this.chunks = collectSpeechChunks(primary.doc);
+        }
         this.cursor = entry.chunk;
         const chunk = this.chunks[entry.chunk];
         const key = `${entry.section}:${entry.chunk}`;
@@ -208,11 +242,15 @@ export class ReadAloudPlayer {
     const chunk = this.chunks[this.cursor];
     if (!chunk) {
       const next = this.view.book.sections.findIndex((section, index) => index > this.section && section.linear !== 'no');
-      if (next < 0 || !this.view.renderer.nextSection) { this.stop(); return; }
+      if (next < 0) { this.stop(); return; }
       this.clearHighlight();
       this.emit('loading');
       try {
-        await this.view.renderer.nextSection();
+        const { renderer } = this.view;
+        if (this.view.isFixedLayout && renderer.goTo) {
+          await renderer.goTo({ index: next });
+          await renderer.whenPageReady?.(next);
+        } else await renderer.nextSection?.();
         if (generation !== this.generation) return;
         const previous = this.section;
         this.load();

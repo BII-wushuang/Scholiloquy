@@ -39,22 +39,28 @@ export function collectSpeechChunks(doc: Document): ReadAloudChunk[] {
     hidden.set(el, value);
     return value;
   };
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+  const pdfLayer = doc.querySelector('#canvas + .textLayer');
+  const walker = doc.createTreeWalker(pdfLayer ?? doc.body,
+    NodeFilter.SHOW_TEXT | (pdfLayer ? NodeFilter.SHOW_ELEMENT : 0), {
     acceptNode(node) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        return node.nodeName === 'BR' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
       const el = node.parentElement;
-      if (!node.textContent?.trim() || !el || el.closest('script,style,noscript,rt,rp,[hidden],[aria-hidden="true"]')) return NodeFilter.FILTER_REJECT;
+      if (!(pdfLayer ? node.textContent : node.textContent?.trim()) || !el || el.closest('script,style,noscript,rt,rp,[hidden],[aria-hidden="true"]')) return NodeFilter.FILTER_REJECT;
       if (isHidden(el)) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
   let block: Element | null = null;
-  let nodes: Text[] = [];
+  let nodes: (Text | null)[] = [];
   const flush = () => {
-    const text = nodes.map(node => node.data).join('');
+    const text = nodes.map(node => node?.data ?? '\n').join('');
     for (const { start, end } of splitSpeechText(text, /[\u3400-\u9fff]/.test(text) ? 80 : 240)) {
       const range = doc.createRange();
       let offset = 0;
       for (const node of nodes) {
+        if (!node) { offset++; continue; }
         if (start >= offset && start < offset + node.length) range.setStart(node, start - offset);
         if (end > offset && end <= offset + node.length) { range.setEnd(node, end - offset); break; }
         offset += node.length;
@@ -68,7 +74,7 @@ export function collectSpeechChunks(doc: Document): ReadAloudChunk[] {
     const parent = node.parentElement!;
     const current = parent.closest('p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,div,section') ?? doc.body;
     if (current !== block) { flush(); block = current; }
-    nodes.push(node as Text);
+    nodes.push(node.nodeName === 'BR' ? null : node as Text);
   }
   flush();
   return chunks;

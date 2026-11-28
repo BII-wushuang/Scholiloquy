@@ -2,7 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 
 export type NarrationSnapshot = { state: 'idle' | 'loading' | 'playing' | 'paused' | 'error'; index: number; error?: string };
 export interface NativeNarration {
-  start(passages: string[], voice: string, speed: number, update: (snapshot: NarrationSnapshot) => void, sleepDeadline?: number): Promise<void>;
+  start(passages: string[], voice: string, speed: number, update: (snapshot: NarrationSnapshot) => void, sleepDeadline?: number, morePages?: boolean): Promise<void>;
+  append(passages: string[], morePages: boolean): Promise<void>;
   setSleepDeadline(deadline?: number): void;
   pause(): void;
   resume(): Promise<void>;
@@ -39,15 +40,18 @@ export class IOSNarrationSession implements NativeNarration {
       void this.status();
     }
   };
-  async start(passages: string[], voice: string, speed: number, update: (snapshot: NarrationSnapshot) => void, sleepDeadline?: number) {
+  async start(passages: string[], voice: string, speed: number, update: (snapshot: NarrationSnapshot) => void, sleepDeadline?: number, morePages = false) {
     this.stop(); this.id = crypto.randomUUID(); this.update = update;
     const id = this.id;
     document.addEventListener('visibilitychange', this.visible);
-    const starting = this.command('start', { passages, voice, speed, sleepDeadline });
+    const starting = this.command('start', { passages, voice, speed, sleepDeadline, morePages });
     this.pendingTimerChange = starting;
     const snapshot = await starting;
     if (this.id !== id) return;
     update(snapshot); void this.status();
+  }
+  async append(passages: string[], morePages: boolean) {
+    if (this.id) await this.command('append', { passages, morePages });
   }
   private control(action: string, payload: Record<string, unknown> = {}) {
     const id = this.id;

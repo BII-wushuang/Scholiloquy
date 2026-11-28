@@ -5,12 +5,11 @@ export const uniqueId = () => Math.random().toString(36).substring(2, 9);
 
 export const getContentMd5 = (content: unknown) => md5(JSON.stringify(content));
 
-export const makeSafeFilename = (filename: string, replacement = '_') => {
+export const makeSafeFilename = (filename: string, replacement = '_', maxFilenameBytes = 250) => {
   // Windows restricted characters + control characters and reserved names
   const unsafeCharacters = /[<>:%#"\/\\|?*\x00-\x1F]/g;
   const reservedFilenames = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
   // Unsafe to use filename including file extensions over 255 bytes on Android
-  const maxFilenameBytes = 250;
 
   let safeName = filename.replace(unsafeCharacters, replacement);
 
@@ -26,7 +25,7 @@ export const makeSafeFilename = (filename: string, replacement = '_') => {
     utf8Bytes = encoder.encode(safeName);
   }
 
-  return safeName.trim();
+  return safeName.replace(/[\uD800-\uDBFF]$/, '').trim();
 };
 
 export const getLocale = () => {

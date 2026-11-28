@@ -9,6 +9,8 @@ import { editConversation } from '../../services/pi/chatPersistence';
 vi.hoisted(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 });
+const saveFile = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+vi.mock('../../context/EnvContext', () => ({ useEnv: () => ({ appService: { saveFile } }) }));
 const files = vi.hoisted(() => new Map<string, string>());
 vi.mock('@tauri-apps/plugin-fs', () => ({
   BaseDirectory: { AppData: 1 },
@@ -44,7 +46,7 @@ it('deletes only a confirmed reply or the chosen chat and remembers both after r
   const confirm = () => click(host.querySelector('[role="group"][aria-label^="Delete"] .btn-error'));
   const switcher = () => host.querySelector<HTMLSelectElement>('[aria-label="Saved chats for this book"]')!;
   try {
-    useChatStore.setState({ isOpen: true });
+    useChatStore.setState({ isOpen: true, bookTitle: 'Test Book' });
     useSidebarStore.setState({ sideBarBookKey: 'test-reader' });
     for (const [id, content, time] of [['one', 'Keep this chat', 1], ['two', 'My question', 2]] as const) {
       await editConversation('test', id, { type: 'append', newChat: true,
@@ -63,6 +65,9 @@ it('deletes only a confirmed reply or the chosen chat and remembers both after r
     await click(host.querySelector('button[type="submit"]'));
     expect(switcher().selectedOptions[0]?.textContent).toBe('My renamed session');
 
+    await click(host.querySelector('button[aria-label="Export notes and chat as Markdown"]'));
+    expect(saveFile).toHaveBeenCalledWith('Test Book_My renamed session.md', expect.stringContaining('### You\n\nMy question\n\n### Scholi\n\nThe reply'), { mimeType: 'text/markdown' });
+    expect(saveFile.mock.calls[0]![1]).not.toContain('Keep this chat');
     expect(host.querySelector('button[aria-label="Delete reply"] svg')).toBeTruthy();
     expect(host.querySelector('button[aria-label="Erase entire conversation"] svg')).toBeTruthy();
     await rightClick(host.querySelector('.chat-end .chat-bubble')!);

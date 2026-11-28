@@ -181,7 +181,7 @@ it.each(['af_heart', 'bm_george'])('sends English numbers to both narration path
   const doc = document.implementation.createHTMLDocument();
   doc.body.textContent = archivePassage;
   const view = { renderer: { primaryIndex: 0, getContents: () => [{ index: 0, doc }] }, book: { sections: [{}] } } as unknown as FoliateView;
-  const native = { start: vi.fn(), stop: vi.fn(), skip: vi.fn(), pause: vi.fn(), resume: vi.fn(), setSleepDeadline: vi.fn() };
+  const native = { append: vi.fn(), start: vi.fn(), stop: vi.fn(), skip: vi.fn(), pause: vi.fn(), resume: vi.fn(), setSleepDeadline: vi.fn() };
   const player = new ReadAloudPlayer(view, vi.fn(), () => ({ voice, rate: 1 }), undefined, native);
   player.start();
   const passages: string[] = native.start.mock.calls[0]![0];

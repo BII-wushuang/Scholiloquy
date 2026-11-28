@@ -36,6 +36,7 @@ AI chat:
 - Select text, click "Ask Scholi" to discuss it
 - Full chapter text included as context
 - Multiple conversations per book, persisted across sessions
+- Use the download button beside the session title to save the book’s notes and highlights with the selected Scholi discussion as `Book title_Session title.md`
 - Visible erase controls for individual messages/replies and whole conversations, with confirmation
 - Rename saved sessions using the pencil beside the session selector; custom titles stay saved as the conversation continues
 - Web search for real-world context beyond the book

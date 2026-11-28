@@ -17,6 +17,7 @@ it('hands all remaining chapters to native playback and follows chapter progress
   const first = doc('<p>上一段。</p><p>你好！</p>'), next = doc('<p>注意：下一章。</p><p>结束。</p>');
   let current = first, index = 0, progress!: (snapshot: NarrationSnapshot) => void;
   const native: NativeNarration = {
+    append: vi.fn(),
     start: vi.fn(async (_passages, _voice, _speed, update) => { progress = update; update({ state: 'playing', index: 0 }); }),
     setSleepDeadline: vi.fn(), pause: vi.fn(), resume: vi.fn(async () => {}), skip: vi.fn(), stop: vi.fn(),
   };
@@ -50,7 +51,7 @@ it('hands all remaining chapters to native playback and follows chapter progress
 it('does not start native playback if stopped while preparing chapter text', async () => {
   let finish!: (document: Document) => void;
   const first = doc('<p>Hello.</p>');
-  const native = { start: vi.fn(), setSleepDeadline: vi.fn(), pause: vi.fn(), resume: vi.fn(), skip: vi.fn(), stop: vi.fn() };
+  const native = { append: vi.fn(), start: vi.fn(), setSleepDeadline: vi.fn(), pause: vi.fn(), resume: vi.fn(), skip: vi.fn(), stop: vi.fn() };
   const view = { renderer: { primaryIndex: 0, getContents: () => [{ index: 0, doc: first }] }, book: { sections: [{ linear: 'yes' }, { linear: 'yes', createDocument: () => new Promise(resolve => { finish = resolve; }) }] } } as unknown as FoliateView;
   const player = new ReadAloudPlayer(view, vi.fn(), () => ({ voice: 'af_heart', rate: 1 }), undefined, native);
   player.start(); player.stop(); finish(doc('<p>Later.</p>'));
@@ -61,4 +62,23 @@ it('handles English grouped numbers, decimals, ordinals and leading zeroes while
   const text = 'The 21st item costs 1,002.05. Code 007.';
   expect(speechText(text, 'af_heart')).toBe('The twenty-first item costs one thousand two point zero five. Code zero zero seven.');
   expect(speechText('公元前134年，有30,000人。', 'zf_xiaoxiao')).toBe('公元前134年，有30,000人。');
+});
+
+it('starts a fixed-layout page before extracting later pages and appends them in order', async () => {
+  const first = doc('<p>Current page.</p>');
+  let finish!: (result: Document) => void;
+  const native = { start: vi.fn(), append: vi.fn(), setSleepDeadline: vi.fn(), pause: vi.fn(), resume: vi.fn(), skip: vi.fn(), stop: vi.fn() };
+  const view = { isFixedLayout: true, renderer: {
+    primaryIndex: 1, getContents: () => [{ index: 0, doc: doc('<p>Other page.</p>') }, { index: 1, doc: first }],
+    whenPageReady: vi.fn(async () => {}),
+  }, book: { sections: [{}, {}, { createDocument: () => new Promise(resolve => { finish = resolve; }) }] } } as unknown as FoliateView;
+  const player = new ReadAloudPlayer(view, vi.fn(), () => ({ voice: 'af_heart', rate: 1 }), undefined, native);
+  player.start();
+  await vi.waitFor(() => expect(native.start).toHaveBeenCalled());
+  expect(native.start.mock.calls[0]![0]).toEqual(['Current page.']);
+  expect(native.start.mock.calls[0]![5]).toBe(true);
+  expect(native.append).not.toHaveBeenCalled();
+  finish(doc('<p>Final page.</p>'));
+  await vi.waitFor(() => expect(native.append).toHaveBeenCalledWith(['Final page.'], false));
+  player.stop();
 });

@@ -436,6 +436,7 @@ export const makePDF = async file => {
                         span.textContent = item.str
                         textLayer.appendChild(span)
                     }
+                    if (item.hasEOL) textLayer.appendChild(doc.createElement('br'))
                 }
             }
             return doc

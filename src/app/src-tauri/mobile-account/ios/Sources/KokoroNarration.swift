@@ -9,6 +9,7 @@ private struct NarrationOptions: Decodable {
     let id: String
     let passages: [String]?
     let voice: String?
+    let morePages: Bool?
     let speed: Double?
     let direction: Int?
     let sleepDeadline: Double? // Unix milliseconds from the reader
@@ -21,6 +22,8 @@ final class KokoroNarration: NSObject, AVAudioPlayerDelegate {
     private var id = ""
     private var generation = 0
     private var passages = [String]()
+    private var morePages = false
+    private var queuedCharacters = 0
     private var voice = "af_heart"
     private var speed = 1.0
     private var index = 0
@@ -139,7 +142,10 @@ final class KokoroNarration: NSObject, AVAudioPlayerDelegate {
     }
     private func drive() {
         guard canContinue() else { return }
-        if index >= passages.count { stop(); return }
+        if index >= passages.count {
+            if !morePages { stop() }
+            return
+        }
         if !paused && player == nil {
             if let audio = buffers.removeValue(forKey: index) {
                 do {
@@ -195,6 +201,8 @@ final class KokoroNarration: NSObject, AVAudioPlayerDelegate {
                     invoke.reject("The narration queue is invalid."); return
                 }
                 self.stop(); self.id = options.id; self.error = nil; self.passages = passages
+                self.morePages = options.morePages ?? false
+                self.queuedCharacters = passages.reduce(0) { $0 + $1.count }
                 self.voice = voice; self.speed = speed; self.index = 0; self.active = true
                 self.setSleepDeadline(options.sleepDeadline)
                 self.beginTask(); self.drive()
@@ -205,6 +213,20 @@ final class KokoroNarration: NSObject, AVAudioPlayerDelegate {
                 guard self.id == options.id else { invoke.resolve(["state": "idle", "index": 0]); return }
                 guard self.canContinue() else { invoke.resolve(self.snapshot()); return }
                 switch options.action {
+                case "append":
+                    guard self.morePages, let batch = options.passages,
+                          self.passages.count + batch.count <= 100000,
+                          batch.allSatisfy({ !$0.isEmpty && $0.count <= 2000 }) else {
+                        invoke.reject("The narration queue is invalid."); return
+                    }
+                    let characters = batch.reduce(0) { $0 + $1.count }
+                    guard self.queuedCharacters + characters <= 10000000 else {
+                        invoke.reject("The narration queue is too long."); return
+                    }
+                    self.passages.append(contentsOf: batch)
+                    self.queuedCharacters += characters
+                    self.morePages = options.morePages ?? false
+                    self.drive()
                 case "sleepTimer": self.setSleepDeadline(options.sleepDeadline)
                 case "pause": self.pause()
                 case "resume": self.resume()

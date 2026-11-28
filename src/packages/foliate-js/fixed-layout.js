@@ -233,7 +233,7 @@ export class FixedLayout extends HTMLElement {
             let { element, iframe, width, height, blank, onZoom } = frame
             if (!iframe) return
             if (onZoom) {
-                const p = onZoom({ doc: frame.iframe.contentDocument, scale })
+                const p = frame.rendering = onZoom({ doc: frame.iframe.contentDocument, scale })
                 if (p?.then) renderPromises.push(p)
             }
             const iframeScale = onZoom ? scale : 1
@@ -426,7 +426,7 @@ export class FixedLayout extends HTMLElement {
                 const index = parseInt(entry.target.dataset.index)
                 const pageData = this.#scrollPages[index]
                 if (pageData && pageData.state === 'idle') {
-                    this.#loadScrollPage(pageData)
+                    this.#ensureScrollPage(pageData)
                 }
             }
             this.#evictScrollPages()
@@ -547,6 +547,10 @@ export class FixedLayout extends HTMLElement {
             }
         })
     }
+    #ensureScrollPage(page) {
+        if (page.state === 'idle') page.loading = this.#loadScrollPage(page)
+        return page.loading
+    }
     async #loadScrollPage(pageData) {
         if (pageData.state !== 'idle') return
         pageData.state = 'loading'
@@ -658,7 +662,7 @@ export class FixedLayout extends HTMLElement {
         const scale = (hostWidth / vw) * this.#scaleFactor
 
         if (frame.onZoom) {
-            frame.onZoom({ doc: frame.iframe.contentDocument, scale })
+            frame.rendering = frame.onZoom({ doc: frame.iframe.contentDocument, scale })
             Object.assign(frame.iframe.style, {
                 width: `${vw * scale}px`,
                 height: `${vh * scale}px`,
@@ -815,6 +819,27 @@ export class FixedLayout extends HTMLElement {
             ? spread.left ?? spread.right : spread.right ?? spread.left)
         return this.book.sections.indexOf(section)
     }
+    get primaryIndex() {
+        return this.index
+    }
+    async whenPageReady(index) {
+        let frame
+        if (this.#scrollMode) {
+            const page = this.#scrollPages[index]
+            if (!page) return
+            await this.#ensureScrollPage(page)
+            frame = page.frame
+        } else {
+            frame = [this.#center, this.#left, this.#right].find(
+                frame => frame?.iframe.dataset.sectionIndex === String(index))
+        }
+        // A resize can supersede a PDF render while its text layer is loading.
+        let rendering
+        do {
+            rendering = frame?.rendering
+            await rendering
+        } while (rendering !== frame?.rendering)
+    }
     get scrolled() {
         return this.#scrollMode
     }
@@ -854,7 +879,11 @@ export class FixedLayout extends HTMLElement {
     async goToSpread(index, side, reason) {
         if (index < 0 || index > this.#spreads.length - 1) return
         if (index === this.#index) {
-            this.#render(side)
+            if (side && side !== this.#side) {
+                this.#side = side
+                await Promise.all(this.#render())
+                this.#reportLocation(reason)
+            } else await Promise.all(this.#render())
             return
         }
         this.#index = index

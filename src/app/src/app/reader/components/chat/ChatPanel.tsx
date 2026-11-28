@@ -4,8 +4,12 @@ import React, { useCallback, useEffect, useRef, useState, type PointerEvent as R
 import { askClaudeCode } from '@/services/pi/claudeCode';
 import { invoke } from '@tauri-apps/api/core';
 import { hasMobileAccounts } from '@/services/environment';
+import { useEnv } from '@/context/EnvContext';
+import { useBookDataStore } from '@/store/bookDataStore';
+import { hasExportableNote, sessionMarkdown } from '@/services/pi/sessionExport';
+import { eventDispatcher } from '@/utils/event';
 import { claudeHandoffText } from '@/services/pi/chatgptAccount';
-import { FiSend, FiX, FiPlus, FiCode, FiSearch, FiGlobe, FiTrash2, FiEdit2 } from 'react-icons/fi';
+import { FiSend, FiX, FiPlus, FiCode, FiSearch, FiGlobe, FiDownload, FiTrash2, FiEdit2 } from 'react-icons/fi';
 import { LuEraser } from 'react-icons/lu';
 import { BsPin, BsPinFill } from 'react-icons/bs';
 import clsx from 'clsx';
@@ -47,6 +51,9 @@ const ChatPanel: React.FC = () => {
     setConversationId, setWebSearchEnabled,
   } = useChatStore();
 
+  const { appService } = useEnv();
+  const bookData = useBookDataStore(state => state.booksData[bookHash]);
+  const [exporting, setExporting] = useState(false);
   const isResizing = useRef(false);
 
   const handleResizeStart = (e: ReactPointerEvent) => {
@@ -444,6 +451,26 @@ const ChatPanel: React.FC = () => {
     </div>
   );
 
+  const notes = bookData?.config?.booknotes ?? [];
+  const canExport = !!appService && bookHash === sideBarBookKey?.split('-')[0]
+    && !isStreaming && !historyBusy && !exporting && !renaming
+    && (messages.length > 0 || notes.some(hasExportableNote));
+
+  const exportSession = async () => {
+    if (!canExport || !appService) return;
+    const session = conversations.find(chat => chat.id === conversationId);
+    const { filename, markdown } = sessionMarkdown(bookData?.book?.title || bookTitle, session?.name ?? '', notes, messages);
+    setExporting(true);
+    try {
+      const saved = await appService.saveFile(filename, markdown, { mimeType: 'text/markdown' });
+      eventDispatcher.dispatch('toast', { type: 'info', message: saved ? 'Markdown file saved' : 'No file saved', timeout: 2000 });
+    } catch {
+      setError('Could not save the Markdown file. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -512,6 +539,11 @@ const ChatPanel: React.FC = () => {
               ))}
             </select>
           ) : <span className='min-w-0 flex-1 truncate text-xs'>New conversation</span>}
+          <button type='button' className='btn btn-ghost btn-sm btn-square min-h-11 min-w-11'
+            title='Export notes and chat as Markdown' aria-label='Export notes and chat as Markdown'
+            disabled={!canExport} onClick={exportSession}>
+            <FiDownload size={18} />
+          </button>
           <button type='button' className='btn btn-ghost btn-sm btn-square min-h-11 min-w-11'
             title='Rename session' aria-label='Rename session'
             disabled={isStreaming || historyBusy || !conversations.some(chat => chat.id === conversationId)}
