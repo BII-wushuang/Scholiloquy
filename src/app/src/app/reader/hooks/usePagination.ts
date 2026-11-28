@@ -1,0 +1,273 @@
+import { useEffect } from 'react';
+import { useEnv } from '@/context/EnvContext';
+import { FoliateView } from '@/types/view';
+import { ViewSettings } from '@/types/book';
+import { useReaderStore } from '@/store/readerStore';
+import { useBookDataStore } from '@/store/bookDataStore';
+import { useDeviceControlStore } from '@/store/deviceStore';
+import { eventDispatcher } from '@/utils/event';
+import { isTauriAppPlatform } from '@/services/environment';
+import { tauriGetWindowLogicalPosition } from '@/utils/window';
+
+type PaginationSide = 'left' | 'right' | 'up' | 'down';
+type PaginationMode = 'pan' | 'page' | 'section';
+
+const swapLeftRight = (side: PaginationSide) => {
+  if (side === 'left') return 'right';
+  if (side === 'right') return 'left';
+  return side;
+};
+
+const isPanningView = (view: FoliateView | null, viewSettings: ViewSettings | null | undefined) => {
+  if (!view || !viewSettings) return false;
+  return (
+    view.book.rendition?.layout === 'pre-paginated' &&
+    (viewSettings.zoomLevel > 100 || viewSettings.zoomMode !== 'fit-page')
+  );
+};
+
+const hasHorizontalPanning = (
+  view: FoliateView | null,
+  viewSettings: ViewSettings | null | undefined,
+) => {
+  if (!view || !viewSettings) return false;
+  return isPanningView(view, viewSettings) && view.isOverflowX();
+};
+
+const hasVerticalPanning = (
+  view: FoliateView | null,
+  viewSettings: ViewSettings | null | undefined,
+) => {
+  if (!view || !viewSettings) return false;
+  return isPanningView(view, viewSettings) && view.isOverflowY();
+};
+
+export const viewPagination = (
+  view: FoliateView | null,
+  viewSettings: ViewSettings | null | undefined,
+  side: PaginationSide,
+  mode: PaginationMode = 'page',
+  panDistance: number = 50,
+  allowSectionChange: boolean = true,
+) => {
+  if (!view || !viewSettings) return;
+  const renderer = view.renderer;
+  if (view.book.dir === 'rtl') {
+    side = swapLeftRight(side);
+  }
+  if (renderer.scrolled) {
+    const { size } = renderer;
+    const showHeader = viewSettings.showHeader && viewSettings.showBarsOnScroll;
+    const showFooter = viewSettings.showFooter && viewSettings.showBarsOnScroll;
+    const scrollingOverlap = viewSettings.scrollingOverlap;
+    const distance = size - scrollingOverlap - (showHeader ? 44 : 0) - (showFooter ? 44 : 0);
+    switch (mode) {
+      case 'section':
+        if (side === 'left' || side === 'up') {
+          return view.renderer.prevSection?.();
+        } else {
+          return view.renderer.nextSection?.();
+        }
+      case 'pan':
+      case 'page':
+      default:
+        return side === 'left' || side === 'up' ? view.prev(distance, allowSectionChange) : view.next(distance, allowSectionChange);
+    }
+  } else if (mode === 'pan' && isPanningView(view, viewSettings)) {
+    if (hasHorizontalPanning(view, viewSettings) && (side === 'left' || side === 'right')) {
+      return view.pan(side === 'left' ? -panDistance : panDistance, 0);
+    } else if (hasVerticalPanning(view, viewSettings) && (side === 'up' || side === 'down')) {
+      return view.pan(0, side === 'up' ? -panDistance : panDistance);
+    } else {
+      return side === 'left' || side === 'up' ? view.prev(undefined, allowSectionChange) : view.next(undefined, allowSectionChange);
+    }
+  } else {
+    switch (mode) {
+      case 'section':
+        if (side === 'left' || side === 'up') {
+          return view.renderer.prevSection?.();
+        } else {
+          return view.renderer.nextSection?.();
+        }
+      case 'pan':
+      case 'page':
+      default:
+        return side === 'left' || side === 'up' ? view.prev(undefined, allowSectionChange) : view.next(undefined, allowSectionChange);
+    }
+  }
+};
+
+export const usePagination = (
+  bookKey: string,
+  viewRef: React.RefObject<FoliateView | null>,
+  containerRef: React.RefObject<HTMLDivElement | null>,
+) => {
+  const { appService } = useEnv();
+  const { getBookData } = useBookDataStore();
+  const { getViewSettings, getViewState } = useReaderStore();
+  const { hoveredBookKey, setHoveredBookKey } = useReaderStore();
+  const { acquireVolumeKeyInterception, releaseVolumeKeyInterception } = useDeviceControlStore();
+
+  const paginateGesture = (settings: ViewSettings | null | undefined, side: PaginationSide) =>
+    viewPagination(viewRef.current, settings, side);
+
+  const paginateTap = (settings: ViewSettings | null | undefined, side: PaginationSide) =>
+    viewPagination(viewRef.current, settings, side);
+
+  const handlePageFlip = async (
+    msg: MessageEvent | CustomEvent | React.MouseEvent<HTMLDivElement, MouseEvent>,
+  ) => {
+    const viewState = getViewState(bookKey);
+    const bookData = getBookData(bookKey);
+    if (!viewState?.inited || !bookData) return;
+
+    if (msg instanceof MessageEvent) {
+      if (msg.data && msg.data.bookKey === bookKey) {
+        const viewSettings = getViewSettings(bookKey)!;
+        if (msg.data.type === 'iframe-single-click') {
+          const viewElement = containerRef.current;
+          if (viewElement) {
+            const { screenX } = msg.data;
+            const viewRect = viewElement.getBoundingClientRect();
+            let windowStartX;
+            // Currently for tauri APP the window.screenX is always 0
+            if (isTauriAppPlatform()) {
+              if (appService?.isMobile) {
+                windowStartX = 0;
+              } else {
+                const windowPosition = (await tauriGetWindowLogicalPosition()) as {
+                  x: number;
+                  y: number;
+                };
+                windowStartX = windowPosition.x;
+              }
+            } else {
+              windowStartX = window.screenX;
+            }
+            const viewStartX = windowStartX + viewRect.left;
+            const viewCenterX = viewStartX + viewRect.width / 2;
+            const consumed = eventDispatcher.dispatchSync('iframe-single-click');
+            if (!consumed) {
+              const centerStartX = viewStartX + viewRect.width * 0.375;
+              const centerEndX = viewStartX + viewRect.width * 0.625;
+              if (
+                viewSettings.scrolled ||
+                viewSettings.disableClick! ||
+                (screenX >= centerStartX && screenX <= centerEndX)
+              ) {
+                // toggle visibility of the header bar and the footer bar
+                setHoveredBookKey(hoveredBookKey ? null : bookKey);
+              } else {
+                if (hoveredBookKey) {
+                  setHoveredBookKey(null);
+                  return;
+                }
+                if (!viewSettings.disableClick! && screenX >= viewCenterX) {
+                  if (viewSettings.fullscreenClickArea) {
+                    paginateTap(viewSettings, 'down');
+                  } else if (viewSettings.swapClickArea) {
+                    paginateTap(viewSettings, 'left');
+                  } else {
+                    paginateTap(viewSettings, 'right');
+                  }
+                } else if (!viewSettings.disableClick! && screenX < viewCenterX) {
+                  if (viewSettings.fullscreenClickArea) {
+                    paginateTap(viewSettings, 'down');
+                  } else if (viewSettings.swapClickArea) {
+                    paginateTap(viewSettings, 'right');
+                  } else {
+                    paginateTap(viewSettings, 'left');
+                  }
+                }
+              }
+            }
+          }
+        } else if (
+          msg.data.type === 'iframe-wheel' &&
+          !viewSettings.scrolled &&
+          !isPanningView(viewRef.current, viewSettings)
+        ) {
+          // The wheel event is handled by the iframe itself in scrolled mode.
+          const { deltaY, deltaX } = msg.data;
+          if (deltaY > 0) {
+            paginateGesture(viewSettings, 'down');
+          } else if (deltaY < 0) {
+            paginateGesture(viewSettings, 'up');
+          } else if (deltaX < 0) {
+            paginateGesture(viewSettings, 'left');
+          } else if (deltaX > 0) {
+            paginateGesture(viewSettings, 'right');
+          }
+        } else if (msg.data.type === 'iframe-mouseup') {
+          if (msg.data.button === 3) {
+            viewRef.current?.history.back();
+          } else if (msg.data.button === 4) {
+            viewRef.current?.history.forward();
+          }
+        }
+      }
+    } else if (msg instanceof CustomEvent) {
+      const viewSettings = getViewSettings(bookKey);
+      if (msg.type === 'native-key-down' && viewSettings?.volumeKeysToFlip) {
+        const { keyName } = msg.detail;
+        setHoveredBookKey('');
+        if (keyName === 'VolumeUp') {
+          viewPagination(viewRef.current, viewSettings, 'up');
+        } else if (keyName === 'VolumeDown') {
+          viewPagination(viewRef.current, viewSettings, 'down');
+        }
+      } else if (
+        msg.type === 'touch-swipe' &&
+        bookData.isFixedLayout &&
+        !viewSettings?.scrolled &&
+        !isPanningView(viewRef.current, viewSettings)
+      ) {
+        const { deltaX, deltaY, deltaT } = msg.detail;
+        const vx = Math.abs(deltaX / deltaT);
+        if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 30 && vx > 0.2) {
+          if (deltaX > 0) {
+            paginateGesture(viewSettings, 'left');
+          } else {
+            paginateGesture(viewSettings, 'right');
+          }
+        }
+      }
+    } else {
+      if (msg.type === 'click') {
+        const { clientX } = msg;
+        const width = window.innerWidth;
+        const leftThreshold = width * 0.5;
+        const rightThreshold = width * 0.5;
+        const viewSettings = getViewSettings(bookKey);
+        if (viewSettings?.scrolled) return;
+        if (clientX < leftThreshold) {
+          paginateTap(viewSettings, 'left');
+        } else if (clientX > rightThreshold) {
+          paginateTap(viewSettings, 'right');
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!appService?.isMobileApp) return;
+
+    const viewSettings = getViewSettings(bookKey);
+    if (viewSettings?.volumeKeysToFlip) {
+      acquireVolumeKeyInterception();
+    } else {
+      releaseVolumeKeyInterception();
+    }
+
+    eventDispatcher.on('native-key-down', handlePageFlip);
+    return () => {
+      releaseVolumeKeyInterception();
+      eventDispatcher.off('native-key-down', handlePageFlip);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return {
+    handlePageFlip,
+  };
+};

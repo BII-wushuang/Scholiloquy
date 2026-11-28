@@ -1,0 +1,9 @@
+{
+  "identifier": "com.shuangwu.marginalia.reader",
+  "bundle": {
+    "iOS": {
+      "minimumSystemVersion": "18.0"
+    }
+  },
+  "version": "1.0.0"
+}

@@ -1,0 +1,13 @@
+{
+  "identifier": "mobile-library-import",
+  "windows": [
+    "main"
+  ],
+  "platforms": [
+    "iOS",
+    "android"
+  ],
+  "permissions": [
+    "fs:allow-copy-file"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "scholiloquy",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Scholiloquy ebook reader for Mac, iPhone, and iPad with Scholi, a conversational reading companion.",
+  "author": "Shuang Wu",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BII-wushuang/Scholiloquy.git",
+    "directory": "src"
+  },
+  "bugs": {
+    "url": "https://github.com/BII-wushuang/Scholiloquy/issues"
+  },
+  "homepage": "https://github.com/BII-wushuang/Scholiloquy#readme",
+  "packageManager": "pnpm@10.29.2",
+  "type": "module",
+  "scripts": {
+    "dev": "cd app && pnpm dev",
+    "tauri-dev": "cd app && pnpm tauri dev",
+    "build": "cd app && pnpm build",
+    "tauri-build": "cd app && pnpm tauri build"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
