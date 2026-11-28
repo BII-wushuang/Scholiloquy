@@ -10,7 +10,7 @@ An ebook reader with a conversational companion, **Scholi**. Select a passage an
 
 Kokoro prepares the next passages while the current one plays. English voices read numbers such as `30,000` as “thirty thousand.” The text in the book keeps its original formatting.
 
-Click the speaker in a book to use Kokoro voices in English or Mandarin. Use **Sleep timer** to stop after 15, 30, 45, or 60 minutes, or enter a custom number of minutes. You can change or cancel the timer during narration. Pausing narration keeps the original stop time, including when an iPhone or iPad is locked. iPhone/iPad builds contain the model and run entirely on-device, without connecting to a Mac. The standalone Mac app includes its own Kokoro runtime and model. See [offline iOS implementation and build details](src/docs/KOKORO-IOS.md).
+Click the speaker in a book to use Kokoro voices in English or Mandarin. Use **Sleep timer** to stop after 15, 30, 45, or 60 minutes, or enter a custom number of minutes. You can change or cancel the timer during narration. Pausing narration keeps the original stop time, including when an iPhone or iPad is locked. iPhone/iPad builds contain the model and run entirely on-device, without connecting to a Mac. The standalone Mac app includes its own Kokoro runtime and model. See [speech sources and build details](src/docs/third-party/README.md).
 
 ## Sync between Mac, iPhone, and iPad
 
@@ -66,3 +66,11 @@ From the repository root, run `cd src` before using the build commands below. Th
 - **iPhone and iPad:** With Xcode and the iOS platform installed, put `DEVELOPMENT_TEAM = YOUR_TEAM_ID` in an ignored `Signing.local.xcconfig` file in `src`. From that directory, run `export XCODE_XCCONFIG_FILE="$PWD/Signing.local.xcconfig"` before running `scripts/install-ios.command` or the IPA build below. This keeps your team selection local across builds. For a standalone IPA, run `make install`, then `bash scripts/prepare-kokoro-ios.sh`, then `pnpm --dir app tauri ios build --target aarch64 --ci`.
 
 The Kokoro preparation scripts reuse a locally installed model when available or download it during setup.
+
+### Apple release candidates
+
+Use Python 3.13 and the prerequisites above. From `src`, run `bash scripts/build-apple-candidate.sh macos` or `bash scripts/build-apple-candidate.sh ios`. Both include the checked speech assets and third-party notices. The Mac candidate uses the bundle identifier `com.shuangwu.scholiloquy` and has its own local library. Existing testers can transfer a library using folder sync.
+
+The Apple Silicon Mac candidate targets macOS 26 or later and contains an ad-hoc-signed app. A Developer ID signature and notarization are needed for the usual verified-developer download experience. The iOS command produces an unsigned Xcode archive and an unsigned IPA for iPhone and iPad. The scripts place the DMG, IPA and their checksums under `dist/release-candidates`. A developer can also build from source for personal devices using a Personal Team and an available bundle identifier. Set both `DEVELOPMENT_TEAM` and `PRODUCT_BUNDLE_IDENTIFIER` in the private xcconfig for that build. Public TestFlight or App Store distribution requires Apple Developer Program membership and an App Store Connect build. [Apple membership options](https://developer.apple.com/support/compare-memberships/) · [Mac notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+Distribute the matching application source, speech-engine sources, conversion recipes and third-party notices alongside any binary release. The [speech data notes](src/docs/third-party/README.md) identify the assets verified for 1.0.0.

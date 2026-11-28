@@ -1,6 +1,6 @@
 [package]
 name = "Scholiloquy"
-version = "0.0.1"
+version = "1.0.0"
 description = "A desktop ebook reader with a built-in AI companion"
 authors = ["Shuang Wu"]
 license = "AGPL-3.0-or-later"

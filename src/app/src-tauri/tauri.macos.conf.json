@@ -3,6 +3,9 @@
     "resources": {
       "../../build/kokoro-macos/MarginaliaKokoro/": "kokoro-runtime/",
       "../../build/kokoro-macos-models-v1_0/": "KokoroModels/"
+    },
+    "macOS": {
+      "minimumSystemVersion": "26.0"
     }
   }
 }

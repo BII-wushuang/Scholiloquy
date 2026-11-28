@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B091428508214FF1AA63548F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BA2E3800C18843D18F89F537 /* PrivacyInfo.xcprivacy */; };
 		078D99FB2120D11DF1269907 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 243F4E2E12BBB589E4F694FE /* libapp.a */; };
 		81FA8E8031573199C78D4057 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 943CA7598E69E586C8BFE01B /* Security.framework */; };
 		96B53FFE9401B9A873371621 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 99B2790AD2216DCDAFC17A1B /* MetalKit.framework */; };
@@ -22,6 +23,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		BA2E3800C18843D18F89F537 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		0CEB9A109241184EF5144FD5 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
 		108D7B55C132492397C14F26 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
 		16A8D65385033D7A74E8F580 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -66,6 +68,7 @@
 		37B05FA31CE9EBEB82AE3A29 /* Scholiloquy_iOS */ = {
 			isa = PBXGroup;
 			children = (
+				BA2E3800C18843D18F89F537 /* PrivacyInfo.xcprivacy */,
 				16A8D65385033D7A74E8F580 /* Info.plist */,
 				AF79CA77E5AB291960C11DC6 /* Scholiloquy_iOS.entitlements */,
 			);
@@ -212,6 +215,7 @@
 			files = (
 				F54EC0FCA02DD3AA0C9D01E5 /* Assets.xcassets in Resources */,
 				E750EB57DEF2A858DE49A5A6 /* LaunchScreen.storyboard in Resources */,
+				B091428508214FF1AA63548F /* PrivacyInfo.xcprivacy in Resources */,
 				DD4373C1976E9F4B8FB3231B /* assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
